@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Id": "local.sebastianrojas.hoy",
+        "Name": "Hoy",
+        "Description": "Tareas del día con historial local y exportación a Markdown",
+        "Icon": "view-task",
+        "Category": "Utilities",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.8"
+}
