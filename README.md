@@ -19,7 +19,9 @@ A daily to-do widget for KDE Plasma.
 ## Features
 
 - Unfinished tasks carry over to the next day at local midnight.
-- Past days keep their original status and can be exported to Markdown.
+- Double-click a task (or press **F2**) to rename it in place.
+- A week strip marks each past day: green when everything was done, hollow when something stayed open. Past days can be exported to Markdown.
+- Floating translucent islands in the style of a Panel Colorizer taskbar. Icons take the highlight hue, progress uses the positive color, and titles use Adwaita Mono when it is installed.
 - Follows KDE colors, and Dolphin's opacity when Darkly is active.
 
 ## Installation
@@ -39,7 +41,7 @@ sudo cmake --install build
 
 ## Usage
 
-Add **AnotherKDE-ToDoList** from Plasma's widget picker. Press **Enter** to add a task. Open the calendar to review a past day or export it as Markdown.
+Add **AnotherKDE-ToDoList** from Plasma's widget picker. Press **Enter** to add a task and click its circle to finish it. Open the history to browse past days by week or month, or export one as Markdown.
 
 ---
 

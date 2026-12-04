@@ -9,6 +9,8 @@
 #include <QStandardPaths>
 #include <QUuid>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 namespace
@@ -163,6 +165,47 @@ QVariantList TaskStore::tasksForDay(const QString &isoDate)
 {
     QVariantList rows;
     if (!readDay(QDate::fromString(isoDate, Qt::ISODate), rows)) {
+        return {};
+    }
+    return rows;
+}
+
+QVariantList TaskStore::daySummaries(const QString &fromIso, const QString &toIso)
+{
+    const QDate from = QDate::fromString(fromIso, Qt::ISODate);
+    QDate to = QDate::fromString(toIso, Qt::ISODate);
+    if (!from.isValid() || !to.isValid() || from > to || from.daysTo(to) > 366) {
+        fail(u"Elige un rango de fechas válido."_s);
+        return {};
+    }
+    to = std::min(to, m_today());
+    if (from > to || !ensureOpen()) {
+        return {};
+    }
+    QSqlQuery query(m_db);
+    // Same visibility rules as readDay(), counted for every day of the range.
+    if (!execute(query, uR"(
+        WITH RECURSIVE days(day) AS (
+            SELECT ? UNION ALL SELECT day + 1 FROM days WHERE day < ?
+        )
+        SELECT days.day, COUNT(t.id), COALESCE(SUM(t.completed_day = days.day), 0)
+        FROM days LEFT JOIN tasks AS t
+          ON t.created_day <= days.day
+         AND (t.completed_day IS NULL OR t.completed_day >= days.day)
+         AND (t.deleted_day IS NULL OR t.deleted_day > days.day)
+        GROUP BY days.day
+        ORDER BY days.day
+    )"_s, {from.toJulianDay(), to.toJulianDay()})) {
+        return {};
+    }
+    QVariantList rows;
+    while (query.next()) {
+        rows.append(QVariantMap{{u"day"_s, QDate::fromJulianDay(query.value(0).toLongLong()).toString(Qt::ISODate)},
+                                {u"total"_s, query.value(1).toInt()},
+                                {u"done"_s, query.value(2).toInt()}});
+    }
+    if (query.lastError().isValid()) {
+        fail(u"No se pudo leer el historial: "_s + query.lastError().text());
         return {};
     }
     return rows;

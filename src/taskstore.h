@@ -24,6 +24,8 @@ public:
     ~TaskStore() override;
 
     Q_INVOKABLE QVariantList tasksForDay(const QString &isoDate);
+    // One {day, total, done} map per day from fromIso to toIso, clamped to today.
+    Q_INVOKABLE QVariantList daySummaries(const QString &fromIso, const QString &toIso);
     Q_INVOKABLE bool addTask(const QString &title);
     Q_INVOKABLE bool renameTask(qint64 id, const QString &title);
     Q_INVOKABLE bool setDone(qint64 id, bool done);

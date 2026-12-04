@@ -11,8 +11,8 @@ import "dates.js" as Dates
 
 PlasmoidItem {
     id: root
-    width: 290
-    height: 220
+    width: 300
+    height: 300
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     Plasmoid.status: typing ? PlasmaCore.Types.AcceptingInputStatus : PlasmaCore.Types.ActiveStatus
@@ -22,34 +22,59 @@ PlasmoidItem {
     property string historyDay: ""
     readonly property string today: Dates.iso(clock.dateTime)
     readonly property string displayedDay: historyOpen ? historyDay : today
-    property int completed: 0
+    readonly property int completed: completedModel.count
     property string message: ""
+    property bool messageIsError: false
+    property bool messageShown: false
     property bool ready: false
 
-    readonly property color ink: appPalette.text
-    readonly property color accent: appPalette.highlight
-    readonly property color outline: Qt.alpha(ink, 0.17)
+    // Read the theme here: attached Kirigami.Theme needs an item to inherit from.
+    readonly property color positiveColor: Kirigami.Theme.positiveTextColor
+    readonly property color negativeColor: Kirigami.Theme.negativeTextColor
+    readonly property string fixedFamily: Kirigami.Theme.fixedWidthFont.family
 
+    function notify(text: string, isError: bool): void {
+        message = text;
+        messageIsError = isError;
+        messageShown = true;
+        if (isError) {
+            hideMessage.stop();
+        } else {
+            hideMessage.restart();
+        }
+    }
+    function shortDate(isoDay: string, format: string): string {
+        return Qt.locale().toString(Dates.atNoon(isoDay), format).replace(/\./g, "").toUpperCase();
+    }
+    function updateTaskModel(model: ListModel, rows: var): void {
+        // Rows are ordered by task ID. Keep delegates for tasks that stay in the list.
+        let index = 0;
+        for (const task of rows) {
+            while (index < model.count && model.get(index).taskId < task.taskId) {
+                model.remove(index);
+            }
+            if (index < model.count && model.get(index).taskId === task.taskId) {
+                model.set(index, task);
+            } else {
+                model.insert(index, task);
+            }
+            ++index;
+        }
+        if (index < model.count) {
+            model.remove(index, model.count - index);
+        }
+    }
     function refresh(): void {
         if (!ready || !displayedDay.length) {
             return;
         }
         const rows = taskStore.tasksForDay(displayedDay);
-        // Keep keyboard focus and open menus when only a title or check changes.
-        const sameTasks = rows.length === taskModel.count
-            && rows.every((task, index) => task.taskId === taskModel.get(index).taskId);
-        if (sameTasks) {
-            rows.forEach((task, index) => taskModel.set(index, task));
-        } else {
-            taskModel.clear();
-            for (const task of rows) {
-                taskModel.append(task);
-            }
-        }
-        completed = rows.filter(task => task.done).length;
+        updateTaskModel(taskModel, rows);
+        updateTaskModel(pendingModel, rows.filter(task => !task.done));
+        updateTaskModel(completedModel, rows.filter(task => task.done));
     }
     function switchView(): void {
-        message = "";
+        messageShown = false;
         if (!historyOpen) {
             historyDay = today;
         }
@@ -58,11 +83,28 @@ PlasmoidItem {
 
     PlasmaClock.Clock { id: clock; trackSeconds: false }
     SystemPalette { id: appPalette }
+    PanelStyle {
+        id: panelStyle
+        ink: appPalette.text
+        highlight: appPalette.highlight
+        highlightedText: appPalette.highlightedText
+        positive: root.positiveColor
+        negative: root.negativeColor
+        surfaceOpacity: DesktopAppearance.surfaceOpacity
+        fallbackMono: root.fixedFamily
+    }
+    Timer {
+        id: hideMessage
+        interval: 4000
+        onTriggered: root.messageShown = false
+    }
     ListModel { id: taskModel }
+    ListModel { id: pendingModel }
+    ListModel { id: completedModel }
     TaskStore {
         id: taskStore
         onChanged: Qt.callLater(root.refresh)
-        onErrorOccurred: message => root.message = message
+        onErrorOccurred: message => root.notify(message, true)
     }
     onDisplayedDayChanged: Qt.callLater(refresh)
     onTodayChanged: {
@@ -76,124 +118,155 @@ PlasmoidItem {
     }
 
     fullRepresentation: Item {
-        Layout.minimumWidth: 232
-        Layout.minimumHeight: 174
-        Layout.preferredWidth: 290
-        Layout.preferredHeight: 220
+        Layout.minimumWidth: 240
+        Layout.minimumHeight: 220
+        Layout.preferredWidth: 300
+        Layout.preferredHeight: 300
 
-        // Keep the shadow outside the card so the wallpaper shows through.
-        Repeater {
-            model: 5
-            Rectangle {
-                required property int index
-                anchors.fill: frame
-                anchors.margins: -index - 1
-                radius: frame.radius + index + 1
-                color: "transparent"
-                border.width: 1
-                border.color: Qt.rgba(0, 0, 0, (5 - index) * 0.038)
-            }
-        }
-        Rectangle {
-            id: frame
+        ColumnLayout {
             anchors.fill: parent
+            // Room for the island shadows.
             anchors.margins: 5
-            color: Qt.alpha(appPalette.window, DesktopAppearance.surfaceOpacity)
-            radius: 8
-            border.width: 1
-            border.color: root.outline
+            spacing: panelStyle.gap
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 4
+            Island {
+                look: panelStyle
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                padding: 4
 
                 RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 7
-                    Kirigami.Icon {
-                        Layout.preferredWidth: 18
-                        Layout.preferredHeight: 18
-                        source: root.historyOpen ? "view-calendar-day-symbolic" : "view-task-symbolic"
-                        isMask: true
-                        color: root.ink
-                    }
-                    PC.Label {
-                        Layout.fillWidth: true
-                        text: root.historyOpen ? "Historial" : "Hoy"
-                        font.weight: Font.DemiBold
-                        font.pointSize: Kirigami.Theme.defaultFont.pointSize + 2
-                        color: root.ink
-                    }
-                    Rectangle {
-                        implicitWidth: countLabel.implicitWidth + 12
-                        implicitHeight: countLabel.implicitHeight + 4
-                        radius: 5
-                        color: Qt.alpha(appPalette.base, 0.7)
-                        PC.Label {
-                            id: countLabel
-                            anchors.centerIn: parent
-                            text: root.completed + "/" + taskModel.count
-                            font: Kirigami.Theme.smallFont
-                            color: root.ink
-                            Accessible.name: root.completed + " de " + taskModel.count + " completadas"
-                        }
-                    }
+                    anchors.fill: parent
+                    spacing: 6
                     IconButton {
-                        text: root.historyOpen ? "Volver a hoy" : "Abrir historial"
-                        icon.name: root.historyOpen ? "edit-undo-symbolic" : "view-calendar-day-symbolic"
-                        icon.color: root.ink
+                        visible: root.historyOpen
+                        look: panelStyle
+                        text: "Volver a hoy"
+                        icon.name: "edit-undo-symbolic"
                         onClicked: root.switchView()
                     }
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: root.outline
-                }
-                StackLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    currentIndex: root.historyOpen ? 1 : 0
-                    TodayView {
-                        store: taskStore
-                        tasks: taskModel
-                        ink: root.ink
-                        accent: root.accent
-                        outline: root.outline
-                        fieldColor: Qt.alpha(appPalette.base, 0.6)
-                        onTypingChanged: root.typing = typing
+                    Kirigami.Icon {
+                        visible: !root.historyOpen
+                        Layout.leftMargin: 5
+                        implicitWidth: 18
+                        implicitHeight: 18
+                        source: "view-task-symbolic"
+                        isMask: true
+                        color: panelStyle.tint
                     }
-                    HistoryView {
-                        store: taskStore
-                        tasks: taskModel
-                        ink: root.ink
-                        accent: root.accent
-                        selectionText: appPalette.highlightedText
-                        selectedDay: root.historyDay || root.today
-                        today: root.today
-                        onDaySelected: day => root.historyDay = day
-                        onExported: root.message = "Archivo Markdown guardado."
+                    PC.Label {
+                        text: root.historyOpen ? root.shortDate(root.displayedDay, "d MMM yyyy") : "HOY"
+                        font.family: panelStyle.monoFamily
+                        font.weight: Font.DemiBold
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize + 1
+                        font.letterSpacing: 1
+                        color: panelStyle.tint
+                        Accessible.name: root.historyOpen
+                            ? "Historial, " + Qt.locale().toString(Dates.atNoon(root.displayedDay), Locale.LongFormat)
+                            : "Hoy"
                     }
-                }
-                RowLayout {
-                    visible: root.message.length > 0
-                    Layout.fillWidth: true
                     PC.Label {
                         Layout.fillWidth: true
-                        text: root.message
-                        color: root.ink
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 3
+                        Layout.minimumWidth: 0
+                        visible: !root.historyOpen
+                        text: root.shortDate(root.today, "ddd d MMM")
+                        font.family: panelStyle.monoFamily
+                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        color: panelStyle.muted
                         elide: Text.ElideRight
-                        font: Kirigami.Theme.smallFont
+                    }
+                    Item {
+                        visible: root.historyOpen
+                        Layout.fillWidth: true
+                    }
+                    ProgressMeter {
+                        look: panelStyle
+                        done: root.completed
+                        total: taskModel.count
                     }
                     IconButton {
-                        text: "Cerrar mensaje"
-                        icon.name: "dialog-close-symbolic"
-                        onClicked: root.message = ""
+                        visible: !root.historyOpen
+                        look: panelStyle
+                        text: "Abrir historial"
+                        icon.name: "view-calendar-day-symbolic"
+                        onClicked: root.switchView()
                     }
+                    IconButton {
+                        visible: root.historyOpen
+                        look: panelStyle
+                        text: "Exportar Markdown"
+                        icon.name: "document-export-symbolic"
+                        onClicked: historyView.openExport()
+                    }
+                }
+            }
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: root.historyOpen ? 1 : 0
+                TodayView {
+                    look: panelStyle
+                    store: taskStore
+                    pendingTasks: pendingModel
+                    completedTasks: completedModel
+                    onTypingChanged: root.typing = typing
+                }
+                HistoryView {
+                    id: historyView
+                    look: panelStyle
+                    store: taskStore
+                    tasks: taskModel
+                    selectedDay: root.historyDay || root.today
+                    today: root.today
+                    onDaySelected: day => root.historyDay = day
+                    onExported: root.notify("Archivo Markdown guardado.", false)
+                }
+            }
+        }
+
+        // Messages float over the header so they never cover the task entry.
+        Island {
+            look: panelStyle
+            z: 1
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 5
+            height: Math.max(36, messageRow.implicitHeight + 2 * padding)
+            padding: 4
+            opacity: root.messageShown ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity {
+                NumberAnimation { duration: Kirigami.Units.longDuration }
+            }
+
+            RowLayout {
+                id: messageRow
+                anchors.fill: parent
+                spacing: 6
+                Kirigami.Icon {
+                    Layout.leftMargin: 5
+                    implicitWidth: 16
+                    implicitHeight: 16
+                    source: root.messageIsError ? "dialog-error-symbolic" : "dialog-ok-symbolic"
+                    isMask: true
+                    color: root.messageIsError ? panelStyle.negative : panelStyle.positive
+                }
+                PC.Label {
+                    Layout.fillWidth: true
+                    text: root.message
+                    color: panelStyle.ink
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    font: Kirigami.Theme.smallFont
+                }
+                IconButton {
+                    look: panelStyle
+                    text: "Cerrar mensaje"
+                    icon.name: "dialog-close-symbolic"
+                    onClicked: root.messageShown = false
                 }
             }
         }

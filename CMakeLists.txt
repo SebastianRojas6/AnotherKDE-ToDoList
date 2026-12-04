@@ -20,7 +20,13 @@ set(applet_id local.sebastianrojas.hoy)
 plasma_add_applet(${applet_id} GENERATE_APPLET_CLASS
     QML_SOURCES
         qml/main.qml
+        qml/PanelStyle.qml
+        qml/Island.qml
         qml/IconButton.qml
+        qml/TaskCheck.qml
+        qml/ProgressMeter.qml
+        qml/DayDot.qml
+        qml/WeekStrip.qml
         qml/TaskList.qml
         qml/TodayView.qml
         qml/HistoryView.qml

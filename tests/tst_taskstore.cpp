@@ -18,6 +18,7 @@ private Q_SLOTS:
     void carriesOverWhileOfflineWithoutNewRows();
     void exportsTheSelectedDay();
     void protectsDataOnFailureAndStaleActions();
+    void summarizesDays();
 };
 
 void TaskStoreTest::rollsOverWithoutRewritingYesterday()
@@ -142,6 +143,36 @@ void TaskStoreTest::protectsDataOnFailureAndStaleActions()
     QVERIFY(!second.exportMarkdown(now.toString(Qt::ISODate), QUrl::fromLocalFile(dir.filePath(u"no-existe/archivo.md"_s))));
     QCOMPARE(errors.count(), 3);
     QCOMPARE(first.tasksForDay(u"2026-11-29"_s).first().toMap().value(u"title"_s).toString(), u"Compartida"_s);
+}
+
+void TaskStoreTest::summarizesDays()
+{
+    QTemporaryDir dir;
+    QDate now(2026, 11, 29);
+    TaskStore store(dir.filePath(u"historial.sqlite3"_s), [&] { return now; });
+    QSignalSpy errors(&store, &TaskStore::errorOccurred);
+    const auto summary = [](const QString &day, int total, int done) {
+        return QVariant(QVariantMap{{u"day"_s, day}, {u"total"_s, total}, {u"done"_s, done}});
+    };
+    QVERIFY(store.addTask(u"Hecha"_s));
+    QVERIFY(store.addTask(u"Arrastrada"_s));
+    QVERIFY(store.addTask(u"Borrada"_s));
+    const auto rows = store.tasksForDay(now.toString(Qt::ISODate));
+    QVERIFY(store.setDone(rows.at(0).toMap().value(u"taskId"_s).toLongLong(), true));
+    now = now.addDays(1);
+    QVERIFY(store.deleteTask(rows.at(2).toMap().value(u"taskId"_s).toLongLong()));
+    now = now.addDays(1);
+    QVERIFY(store.setDone(rows.at(1).toMap().value(u"taskId"_s).toLongLong(), true));
+
+    // Future days are dropped; days before the first task count zero.
+    QCOMPARE(store.daySummaries(u"2026-11-28"_s, u"2026-12-05"_s),
+             (QVariantList{summary(u"2026-11-28"_s, 0, 0), summary(u"2026-11-29"_s, 3, 1),
+                           summary(u"2026-11-30"_s, 1, 0), summary(u"2026-12-01"_s, 1, 1)}));
+    QVERIFY(store.daySummaries(u"2026-12-02"_s, u"2026-12-05"_s).isEmpty());
+    QCOMPARE(errors.count(), 0);
+    QVERIFY(store.daySummaries(u"2026-12-01"_s, u"2026-11-29"_s).isEmpty());
+    QVERIFY(store.daySummaries(u"ayer"_s, u"2026-11-29"_s).isEmpty());
+    QCOMPARE(errors.count(), 2);
 }
 
 QTEST_GUILESS_MAIN(TaskStoreTest)
