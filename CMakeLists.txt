@@ -11,7 +11,7 @@ include(KDECMakeSettings)
 include(KDECompilerSettings NO_POLICY_SCOPE)
 include(CTest)
 
-find_package(Qt6 6.9 REQUIRED COMPONENTS Core Qml Quick Sql)
+find_package(Qt6 6.9 REQUIRED COMPONENTS Core Network Qml Quick Sql)
 find_package(KF6Config REQUIRED)
 find_package(KF6CoreAddons REQUIRED)
 find_package(Plasma 6.8 REQUIRED)
@@ -30,13 +30,15 @@ plasma_add_applet(${applet_id} GENERATE_APPLET_CLASS
         qml/TaskList.qml
         qml/TodayView.qml
         qml/HistoryView.qml
+        qml/SyncView.qml
         qml/dates.js
     CPP_SOURCES
         src/desktopappearance.cpp src/desktopappearance.h
         src/taskstore.cpp src/taskstore.h
+        src/syncclient.cpp src/syncclient.h
 )
 target_include_directories(${applet_id} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} src)
-target_link_libraries(${applet_id} PRIVATE Qt6::Quick Qt6::Sql KF6::ConfigCore)
+target_link_libraries(${applet_id} PRIVATE Qt6::Network Qt6::Quick Qt6::Sql KF6::ConfigCore)
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Breeze icon (LGPL-3.0-or-later, KDE), converted from view-task.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp" android:height="16dp"
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M 2 2 L 2 14 L 9 14 L 13 14 L 14 14 L 14 9 L 14 2 L 12 2 L 12 4 L 10 4 L 10 2 L 6 2 L 6 4 L 4 4 L 4 2 L 2 2 z M 3 5 L 13 5 L 13 9 L 13 13 L 9 13 L 3 13 L 3 5 z M 10.335938 6.5 L 7.1875 10.109375 L 5.6621094 8.5566406 L 5 9.2324219 L 7.2265625 11.5 L 11 7.1777344 L 10.335938 6.5 z" />
+</vector>

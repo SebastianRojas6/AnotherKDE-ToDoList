@@ -19,6 +19,7 @@ PlasmoidItem {
 
     property bool typing: false
     property bool historyOpen: false
+    property bool syncOpen: false
     property string historyDay: ""
     readonly property string today: Dates.iso(clock.dateTime)
     readonly property string displayedDay: historyOpen ? historyDay : today
@@ -32,6 +33,9 @@ PlasmoidItem {
     readonly property color positiveColor: Kirigami.Theme.positiveTextColor
     readonly property color negativeColor: Kirigami.Theme.negativeTextColor
     readonly property string fixedFamily: Kirigami.Theme.fixedWidthFont.family
+    // KWin cannot blur behind a desktop widget, so the islands blur the desktop's wallpaper themselves.
+    // Panels have no wallpaper, so there it stays null.
+    readonly property Item wallpaper: (Plasmoid.containment?.wallpaperGraphicsObject as Item) ?? null
 
     function notify(text: string, isError: bool): void {
         message = text;
@@ -75,6 +79,10 @@ PlasmoidItem {
     }
     function switchView(): void {
         messageShown = false;
+        if (syncOpen) {
+            syncOpen = false;
+            return;
+        }
         if (!historyOpen) {
             historyDay = today;
         }
@@ -92,6 +100,7 @@ PlasmoidItem {
         negative: root.negativeColor
         surfaceOpacity: DesktopAppearance.surfaceOpacity
         fallbackMono: root.fixedFamily
+        wallpaper: root.wallpaper
     }
     Timer {
         id: hideMessage
@@ -105,6 +114,11 @@ PlasmoidItem {
         id: taskStore
         onChanged: Qt.callLater(root.refresh)
         onErrorOccurred: message => root.notify(message, true)
+    }
+    SyncClient {
+        id: syncClient
+        store: taskStore
+        onNotice: (text, isError) => root.notify(text, isError)
     }
     onDisplayedDayChanged: Qt.callLater(refresh)
     onTodayChanged: {
@@ -139,14 +153,14 @@ PlasmoidItem {
                     anchors.fill: parent
                     spacing: 6
                     IconButton {
-                        visible: root.historyOpen
+                        visible: root.historyOpen || root.syncOpen
                         look: panelStyle
-                        text: "Volver a hoy"
+                        text: root.syncOpen && root.historyOpen ? "Volver al historial" : "Volver a hoy"
                         icon.name: "edit-undo-symbolic"
                         onClicked: root.switchView()
                     }
                     Kirigami.Icon {
-                        visible: !root.historyOpen
+                        visible: !root.historyOpen && !root.syncOpen
                         Layout.leftMargin: 5
                         implicitWidth: 18
                         implicitHeight: 18
@@ -155,34 +169,38 @@ PlasmoidItem {
                         color: panelStyle.tint
                     }
                     PC.Label {
-                        text: root.historyOpen ? root.shortDate(root.displayedDay, "d MMM yyyy") : "HOY"
+                        text: root.syncOpen ? "NUBE" : root.historyOpen ? root.shortDate(root.displayedDay, "d MMM yyyy") : "HOY"
                         font.family: panelStyle.monoFamily
                         font.weight: Font.DemiBold
                         font.pointSize: Kirigami.Theme.defaultFont.pointSize + 1
                         font.letterSpacing: 1
                         color: panelStyle.tint
-                        Accessible.name: root.historyOpen
+                        Accessible.name: root.syncOpen ? "Sincronización" : root.historyOpen
                             ? "Historial, " + Qt.locale().toString(Dates.atNoon(root.displayedDay), Locale.LongFormat)
                             : "Hoy"
                     }
-                    PC.Label {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        visible: !root.historyOpen
-                        text: root.shortDate(root.today, "ddd d MMM")
-                        font.family: panelStyle.monoFamily
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                        color: panelStyle.muted
-                        elide: Text.ElideRight
-                    }
                     Item {
-                        visible: root.historyOpen
                         Layout.fillWidth: true
                     }
                     ProgressMeter {
+                        visible: !root.syncOpen && total > 0
                         look: panelStyle
                         done: root.completed
                         total: taskModel.count
+                    }
+                    IconButton {
+                        visible: !root.syncOpen
+                        look: panelStyle
+                        text: syncClient.state === SyncClient.Failed ? "Sincronización: " + syncClient.message
+                            : syncClient.signedIn ? "Sincronización" : "Sincronizar con el celular"
+                        icon.name: syncClient.state === SyncClient.Failed ? "state-error-symbolic"
+                                 : syncClient.state === SyncClient.Working ? "state-sync-symbolic" : "cloudstatus-symbolic"
+                        icon.color: syncClient.state === SyncClient.Failed ? panelStyle.negative
+                                  : syncClient.signedIn ? panelStyle.tint : panelStyle.muted
+                        onClicked: {
+                            root.messageShown = false;
+                            root.syncOpen = true;
+                        }
                     }
                     IconButton {
                         visible: !root.historyOpen
@@ -192,7 +210,7 @@ PlasmoidItem {
                         onClicked: root.switchView()
                     }
                     IconButton {
-                        visible: root.historyOpen
+                        visible: root.historyOpen && !root.syncOpen
                         look: panelStyle
                         text: "Exportar Markdown"
                         icon.name: "document-export-symbolic"
@@ -203,13 +221,14 @@ PlasmoidItem {
             StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: root.historyOpen ? 1 : 0
+                currentIndex: root.syncOpen ? 2 : root.historyOpen ? 1 : 0
                 TodayView {
+                    id: todayView
                     look: panelStyle
                     store: taskStore
                     pendingTasks: pendingModel
                     completedTasks: completedModel
-                    onTypingChanged: root.typing = typing
+                    onTypingChanged: root.typing = typing || syncView.typing
                 }
                 HistoryView {
                     id: historyView
@@ -220,6 +239,12 @@ PlasmoidItem {
                     today: root.today
                     onDaySelected: day => root.historyDay = day
                     onExported: root.notify("Archivo Markdown guardado.", false)
+                }
+                SyncView {
+                    id: syncView
+                    look: panelStyle
+                    sync: syncClient
+                    onTypingChanged: root.typing = typing || todayView.typing
                 }
             }
         }

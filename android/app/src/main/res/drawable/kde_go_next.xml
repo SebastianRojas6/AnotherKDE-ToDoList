@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Breeze icon (LGPL-3.0-or-later, KDE), converted from go-next.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp" android:height="16dp"
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M11.707 8l-6 6L5 13.293 10.293 8 5 2.707 5.707 2l6 6z" />
+</vector>
